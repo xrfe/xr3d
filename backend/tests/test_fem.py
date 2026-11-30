@@ -16,7 +16,7 @@ from backend.routes import fem
 from backend.services.fem import FemOptions, fem_dependencies_available, solver_executable
 from backend.workers.fem import MAX_PREVIEW_TRIANGLES, boundary_conditions, inherited_regions, preview_surface
 from backend.workers.fem_adaptive import bisect_volume, element_errors
-from backend.workers.fem_geometry import fallback_boundary, has_surface_overlap
+from backend.workers.fem_geometry import fallback_boundary, has_surface_overlap, sampled_deviation, tetrahedral_fallback
 
 
 OPTIONS = {
@@ -47,6 +47,114 @@ def beam_stl():
 
 def solve(client, model, options=OPTIONS):
     return client.post("/api/v1/fem/solve", files={"model": model}, data={"config": json.dumps(options)})
+
+
+def test_small_surface_deviation_has_no_empty_batches():
+    cube = trimesh.creation.box()
+    assert len(cube.vertices) + len(cube.faces) < 24
+    assert sampled_deviation(cube, cube) == pytest.approx(0, abs=1e-12)
+
+
+def test_tetwild_fallback_validates_coarse_cube():
+    pytest.importorskip("pytetwild")
+    cube = trimesh.creation.box(extents=[10, 10, 10])
+    tolerance = cube.scale * .0005
+    _, elements, _, deviation = tetrahedral_fallback(cube, size=2, tolerance=tolerance, max_tetrahedra=25_000)
+    assert len(elements) > 0 and deviation <= tolerance
+
+
+def test_prepare_surface_preserves_clean_geometry(client):
+    response = client.post("/api/v1/fem/prepare-surface", files={"model": ("beam.stl", beam_stl())})
+    assert response.status_code == 200, response.text
+    report = json.loads(response.headers["X-XR3D-FEM-Preparation"])
+    assert report == {"method": "validated", "inputTriangles": 12, "outputTriangles": 12,
+                      "removedDebrisTriangles": 0, "sampledDeviationMm": 0}
+    expected = trimesh.load_mesh(BytesIO(beam_stl()), file_type="stl")
+    actual = trimesh.load_mesh(BytesIO(response.content), file_type="stl")
+    assert sampled_deviation(actual, expected) == pytest.approx(0, abs=1e-12)
+    assert sampled_deviation(expected, actual) == pytest.approx(0, abs=1e-12)
+    assert not list(settings.DATA_DIR.iterdir())
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_dense_glb_preparation_preserves_scale_and_requires_consent_to_fill_cavity(client, nested):
+    exterior = trimesh.creation.icosphere(subdivisions=6, radius=.05)
+    parts = [exterior] + ([trimesh.creation.icosphere(subdivisions=2, radius=.04)] if nested else [])
+    scene = trimesh.Scene(parts)
+    scene.apply_translation([.01, .02, .03])
+    upload = {"model": ("dense.glb", scene.export(file_type="glb"))}
+    if nested:
+        rejected = client.post("/api/v1/fem/prepare-surface", files=upload)
+        assert rejected.status_code == 422
+        assert "multiple substantial surfaces" in rejected.json()["detail"]
+    response = client.post("/api/v1/fem/prepare-surface", files=upload,
+                           data={"exterior_as_solid": str(nested).lower()})
+    assert response.status_code == 200, response.text
+    report = json.loads(response.headers["X-XR3D-FEM-Preparation"])
+    assert report["method"] == ("outer-solid" if nested else "coarsened")
+    assert report["inputTriangles"] == sum(len(part.faces) for part in parts)
+    assert report["sampledDeviationMm"] <= .1
+    assert report.get("omittedInteriorTriangles", 0) == (len(parts[1].faces) if nested else 0)
+    result = trimesh.load_mesh(BytesIO(response.content), file_type="stl")
+    assert result.is_volume and result.euler_number == exterior.euler_number
+    assert len(result.faces) == report["outputTriangles"] <= 80_000
+    np.testing.assert_allclose(result.bounds.mean(axis=0), [10, -30, 20], atol=.1)
+    np.testing.assert_allclose(result.extents, [100, 100, 100], atol=.2)
+
+
+@pytest.mark.parametrize("shape", ["bore", "blade"])
+def test_prepare_surface_repairs_open_part_with_controlled_geometry(client, shape):
+    if shape == "bore":
+        original = trimesh.creation.annulus(r_min=3, r_max=8, height=5, sections=24).subdivide().subdivide()
+        pitch = .22
+    else:
+        original = trimesh.creation.box(extents=[14, 4, .9]).subdivide().subdivide().subdivide()
+        # Taper the blade tip while retaining a measurable wall thickness.
+        original.vertices[:, 1] *= 1 - .03 * (original.vertices[:, 0] + 7)
+        pitch = .15
+    points = original.triangles_center
+    removed = np.linalg.norm(points - [0, 5 if shape == "bore" else 0, original.bounds[1, 2]], axis=1).argmin()
+    defective = original.copy()
+    defective.update_faces(np.arange(len(defective.faces)) != removed)
+    response = client.post("/api/v1/fem/prepare-surface", files={"model": ("open.stl", defective.export(file_type="stl"))},
+                           data={"voxel_size_mm": pitch})
+    assert response.status_code == 200, response.content[:200]
+    report = json.loads(response.headers["X-XR3D-FEM-Preparation"])
+    assert report["method"] == "voxel" and report["sampledDeviationMm"] <= 2 * pitch
+    repaired = trimesh.load_mesh(BytesIO(response.content), file_type="stl")
+    assert repaired.is_volume and repaired.body_count == 1
+    assert np.allclose(original.extents, repaired.extents, atol=2 * pitch)
+    if shape == "bore":
+        assert repaired.euler_number == 0
+        assert not repaired.contains([[0, 0, 0]])[0]
+
+    if fem_dependencies_available() and solver_executable():
+        # Solve on the accepted boundary with supports and loads selected after repair.
+        def surface_region(plane):
+            low, high = repaired.bounds.copy()
+            low[2], high[2] = plane - .001, plane + .001
+            return {"minMm": low.tolist(), "maxMm": high.tolist()}
+
+        result = solve(client, ("prepared.stl", response.content), {
+            **OPTIONS, "meshMode": "automatic", "elementSizeMm": 1,
+            "fixed": [surface_region(repaired.bounds[0, 2])],
+            "loads": [{"region": surface_region(repaired.bounds[1, 2]), "forceN": [0, 0, -10]}],
+        })
+        assert result.status_code == 200, result.content[:250]
+        assert int(result.headers["X-XR3D-FEM-Elements"]) > 0
+
+
+def test_prepare_surface_rejects_ambiguous_components_and_bounds_grid(client):
+    mesh = trimesh.creation.box()
+    other = mesh.copy()
+    other.apply_translation([2, 0, 0])
+    disjoint = trimesh.util.concatenate([mesh, other]).export(file_type="stl")
+    response = client.post("/api/v1/fem/prepare-surface", files={"model": ("two.stl", disjoint)})
+    assert response.status_code == 422 and "multiple substantial surfaces" in response.json()["detail"]
+    mesh.update_faces(np.arange(len(mesh.faces)) != 0)
+    response = client.post("/api/v1/fem/prepare-surface", files={"model": ("open.stl", mesh.export(file_type="stl"))},
+                           data={"voxel_size_mm": .000001})
+    assert response.status_code == 422 and "grid is too large" in response.json()["detail"]
 
 
 def test_fem_requires_auth_and_reports_missing_runtime(client, monkeypatch):
@@ -207,7 +315,7 @@ def test_open_stl_and_regions_without_faces_are_rejected(client):
     result = solve(client, ("open.stl", open_mesh.export(file_type="stl")))
     assert result.status_code == 422 and "closed" in result.json()["detail"]
     result = solve(client, ("beam.stl", beam_stl()), {**OPTIONS, "fixed": [{"minMm": [200, 0, 0], "maxMm": [201, 1, 1]}]})
-    assert result.status_code == 422 and "exterior triangles" in result.json()["detail"]
+    assert result.status_code == 422 and "Fixed region 1 did not select any complete exterior triangles" in result.json()["detail"]
     assert not list(settings.DATA_DIR.iterdir())
 
 

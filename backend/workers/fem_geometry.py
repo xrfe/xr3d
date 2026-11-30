@@ -7,13 +7,19 @@ import trimesh
 
 from backend.services.fem import InvalidModel
 
+MAX_STL_TRIANGLES = 80_000
+
 
 def read_stl(source):
     try:
         mesh = trimesh.load_mesh(source, file_type="stl")
     except (ValueError, TypeError, IndexError) as error:
         raise InvalidModel("Provide a readable STL model") from error
-    if (not isinstance(mesh, trimesh.Trimesh) or not 0 < len(mesh.faces) <= 80_000
+    return validate_stl_solid(mesh)
+
+
+def validate_stl_solid(mesh):
+    if (not isinstance(mesh, trimesh.Trimesh) or not 0 < len(mesh.faces) <= MAX_STL_TRIANGLES
             or not np.isfinite(mesh.vertices).all() or not mesh.is_watertight
             or not mesh.is_winding_consistent or not np.isfinite(mesh.volume) or mesh.volume <= 0
             or mesh.body_count != 1 or not mesh.nondegenerate_faces(height=0).all()):
@@ -108,9 +114,11 @@ def sampled_deviation(source, target):
     samples = []
     for data in (source.vertices, source.triangles_center):
         samples.append(data[np.linspace(0, len(data) - 1, min(len(data), 3072), dtype=int)])
-    distances = [trimesh.proximity.closest_point(target, batch)[1].max()
-                 for batch in np.array_split(np.concatenate(samples), 24)]
-    return float(max(distances))
+    points = np.concatenate(samples)
+    if not len(points):
+        raise InvalidModel("Cannot measure deviation for an empty surface")
+    return float(max(trimesh.proximity.closest_point(target, batch)[1].max()
+                     for batch in np.array_split(points, min(24, len(points)))))
 
 
 def verify_fallback_surface(original, surface, tolerance):

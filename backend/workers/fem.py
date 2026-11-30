@@ -97,7 +97,7 @@ def generate_mesh(source, options, method, regions, sizing, fallback=None, bound
         except InvalidModel:
             raise
         except Exception as error:
-            raise InvalidModel("Gmsh could not generate a volume mesh. Check the solid or increase the element size") from error
+            raise InvalidModel("Could not generate a volume mesh. Check the solid or increase the element size") from error
 
         tags, coordinates, _ = gmsh.model.mesh.getNodes()
         types, element_tags, connectivities = gmsh.model.mesh.getElements(3)
@@ -183,7 +183,7 @@ def mesh_solid(source, options, sizing=None, previous_report=None):
                                      "sampledDeviationMm": deviation, "repairToleranceMm": tolerance}
 
 
-def select_exterior(region, points, exterior, surface_tags):
+def select_exterior(region, points, exterior, surface_tags, label):
     if isinstance(region, Face):
         selection = surface_tags == region.faceId
     else:
@@ -191,14 +191,18 @@ def select_exterior(region, points, exterior, surface_tags):
         selection = np.all((corners >= np.asarray(region.minMm) - 1e-7)
                            & (corners <= np.asarray(region.maxMm) + 1e-7), axis=(1, 2))
     if not selection.any():
-        raise InvalidModel("A fixed or load region did not select any complete exterior triangles")
+        hint = "Check the STEP face ID." if isinstance(region, Face) else "Choose a different side or widen its XYZ bounds."
+        raise InvalidModel(f"{label} did not select any complete exterior triangles. {hint}")
     return selection
 
 
 def selected_regions(options, points, surfaces, exterior):
     tags = np.repeat(list(surfaces), [len(triangles) for triangles in surfaces.values()])
-    return np.column_stack([select_exterior(region, points, exterior, tags)
-                            for region in [*options.fixed, *(load.region for load in options.loads)]])
+    fixed = [select_exterior(region, points, exterior, tags, f"Fixed region {index}")
+             for index, region in enumerate(options.fixed, start=1)]
+    loaded = [select_exterior(load.region, points, exterior, tags, f"Loaded region {index}")
+              for index, load in enumerate(options.loads, start=1)]
+    return np.column_stack([*fixed, *loaded])
 
 
 def inherited_regions(points, exterior, previous):

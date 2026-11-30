@@ -17,6 +17,8 @@ from backend.routes.print_engine import router as print_engine_router
 from backend.routes.fem import router as fem_router
 from backend.routes.slm import router as slm_router
 from backend.routes.resin import router as resin_router
+from backend.routes.formlabs_resin import router as formlabs_resin_router
+from backend.routes.cad import router as cad_router
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 app = FastAPI(title=settings.APP_NAME, version=settings.VERSION, lifespan=lifespan,
@@ -32,12 +34,19 @@ app.include_router(print_engine_router, prefix=settings.API_PREFIX)
 app.include_router(fem_router, prefix=settings.API_PREFIX)
 app.include_router(slm_router, prefix=settings.API_PREFIX)
 app.include_router(resin_router, prefix=settings.API_PREFIX)
+app.include_router(formlabs_resin_router, prefix=settings.API_PREFIX)
+app.include_router(cad_router, prefix=settings.API_PREFIX)
 app.include_router(pairing_router, prefix=settings.API_PREFIX)
 app.include_router(docs_router)
 app.mount(f"{settings.API_PREFIX}/docs-assets", StaticFiles(directory=DOCS_ASSETS), name="docs_assets")
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request, error):
+    if request.url.path == f"{settings.API_PREFIX}/cad/generate":
+        issue = error.errors()[0]
+        message = (issue["msg"].removeprefix("Value error, ") if issue["type"] == "value_error"
+                   else "Enter valid dimensions in millimetres for one supported part.")
+        return JSONResponse(status_code=422, content={"detail": message})
     if request.url.path.startswith(f"{settings.API_PREFIX}/printers/vendor"):
         # Pydantic's default model-level error embeds the full input object,
         # including a LAN access code. Never echo printer request bodies.

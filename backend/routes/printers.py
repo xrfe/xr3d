@@ -143,7 +143,7 @@ async def start(request: StartRequest):
     # replay the same physical command. Check printer state before uploading again.
     receipts.pop(request.receipt)
     await perform(request.profile, lambda device: device.start(item[2]))
-    return {"accepted": True}
+    return {"accepted": True, "filename": item[2]["filename"]}
 
 
 @router.post("/action")

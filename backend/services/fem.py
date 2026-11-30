@@ -18,6 +18,14 @@ class FemOptionsModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
+class WarpageOptions(FemOptionsModel):
+    inPlaneShrinkagePercent: float = Field(ge=0, le=5)
+    throughLayerShrinkagePercent: float = Field(ge=0, le=5)
+    firstLayerHeightMm: float = Field(gt=0, le=2)
+    nozzleDiameterMm: float = Field(ge=.1, le=2)
+    poissonsRatio: float = Field(default=.35, ge=0, lt=.49)
+
+
 class Face(FemOptionsModel):
     faceId: int = Field(gt=0)
 
@@ -112,3 +120,11 @@ def solver_executable() -> str | None:
 
 def fem_dependencies_available() -> bool:
     return all(find_spec(package) is not None for package in ("gmsh", "igl", "rtree", "scipy", "fast_simplification"))
+
+
+def warpage_dependencies_available() -> bool:
+    return all(find_spec(package) is not None for package in ("numpy", "scipy", "trimesh", "rtree", "fast_simplification"))
+
+
+def surface_preparation_available() -> bool:
+    return all(find_spec(package) is not None for package in ("trimesh", "rtree", "scipy", "skimage", "fast_simplification"))

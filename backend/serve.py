@@ -81,6 +81,11 @@ def main():
         print("FEM is ready. Open a model in XR3D and select FEA XR.", flush=True)
     else:
         print("FEM setup is incomplete. Run Install XR3D Server and check CalculiX availability.", flush=True)
+    from backend.services.cad import cad_dependencies_available
+    if cad_dependencies_available():
+        print("XR3D CAD is ready. Open Create from text in the app.", flush=True)
+    else:
+        print("XR3D CAD is unavailable. Run Install XR3D Server to set it up.", flush=True)
     import uvicorn
     from backend.main import app
 
