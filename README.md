@@ -2,7 +2,7 @@
 
 XR3D is a mobile-first Android app for capturing, inspecting, and preparing 3D models for printing. Import an existing model or reconstruct one from photos, check its fit in the camera view, then slice and send it to a supported printer. An optional private backend adds AI runtimes, printer fallbacks, server-side slicing, model checks, and structural analysis.
 
-**Android version 1.1.4** (build 14) runs on Android 10 or later. Lite includes ads and Pro is ad-free. The editions install under separate application IDs. In eligible portrait sessions, Lite can show an interstitial when you tap the Back arrow after a connected FEA result. This includes Android 15 and later.
+**Android version 1.1** (build 14) runs on Android 10 or later. Lite includes ads and Pro is ad-free. The editions install under separate application IDs. In eligible portrait sessions, Lite can show an interstitial when you tap the Back arrow after a connected FEA result. This includes Android 15 and later.
 
 ## Features
 
