@@ -1,229 +1,238 @@
-# XR3D Studio
+# XR3D Studio server
 
-XR3D is a mobile-first Android app for capturing, inspecting, and preparing 3D models for printing. Import an existing model or reconstruct one from photos, check its fit in the camera view, then slice and send it to a supported printer. An optional private backend adds AI runtimes, printer fallbacks, server-side slicing, model checks, and structural analysis.
+XR3D Server is the optional backend for the mobile-first Android app. It provides local or hosted image-to-3D inference, server-side FDM slicing, printer discovery and connection fallbacks, STL checks, FEM, and resin and metal layer previews. The phone can connect directly to supported printers, slice for the FLASHFORGE Adventurer 5M series on-device, and practice with offline demos. [Android workflows](../README.md#use-the-phone-workflows)
 
-**Android version 1.1** (build 14) runs on Android 10 or later. Lite includes ads and Pro is ad-free. The editions install under separate application IDs. In eligible portrait sessions, Lite can show an interstitial when you tap the Back arrow after a connected FEA result. This includes Android 15 and later.
+## Install and start
 
-## Features
+On Windows, install Python 3.12, then double-click **Install XR3D Server.bat** and **Start XR3D Server.bat** from the project folder. On Debian-based Linux, use Python 3.12 with `venv` and its development headers, then install `calculix-ccx`, `libglu1-mesa`, `build-essential`, and `cmake` using your package manager. Run `bash install-xr3d-server.sh` and `bash start-xr3d-server.sh`. Pyclipr builds from its source release on Linux. Both installers create `.venv` when needed and reuse an existing `.venv` and `.env`. To create the environment yourself, run `py -3.12 -m venv .venv` on Windows or `python3.12 -m venv .venv` on Linux before using the install launcher.
 
-| Area | What you can do |
-| --- | --- |
-| Capture and scan guidance | Take photos with CameraX or import them from the gallery. In multi-view mode, select a target angle, see completed and missing views, and label older or imported photos. Angle assignments stay with their photos when you reopen a project. |
-| Image-to-3D | Generate from one photo with Meshy Single Image or 2–4 views with Meshy Multi Image. Use a personal Meshy key directly on Android, or use the backend for a shared Meshy key, hosted or local TRELLIS.2, configured Hunyuan3D, or a compatible Custom REST service. The offline mock engine generates demo models. |
-| Text-to-CAD | Enter dimensions or draft a mounting plate, round spacer, or L-bracket with an AI provider. Generate a printable mesh on the phone. Pair XR3D Server if you also need an editable STEP solid. |
-| Model workspace | Browse and reopen projects, import OBJ, binary or ASCII STL, ASCII PLY, and supported uncompressed GLB/glTF geometry. Inspect meshes at saved dimensions with camera presets, shading modes, a grid, and a bounding box. |
-| Geometry and export | Inspect mesh health and printability, apply basic repair, simplify or smooth a mesh, calibrate dimensions and units, and export or share binary or ASCII STL. |
-| Phone AR | Place a model or a solved FEM heatmap on a tracked table or floor at its saved scale on an ARCore-compatible phone. Pan, tilt, rotate, reset placement, and show an adjustable clearance envelope. |
-| FDM slicing | Slice offline on Android with the bundled OrcaPhone core for the FLASHFORGE Adventurer 5M series with its stock 0.4 mm nozzle. Advanced Slicer shows the toolpath and print estimates. A calibrated PrusaSlicer backend covers other supported FDM workflows. |
-| Printer Hub | Scan the LAN or add a printer manually. Connect directly to FLASHFORGE Adventurer 5M/5M Pro, OctoPrint, Moonraker, and PrusaLink. Use the private server for eligible connection fallbacks, Duet, and Bambu LAN. Upload compatible files, confirm a print start, and use the status and job controls supported by the selected printer. |
-| Flashforge Print Monitor | Follow reported print phase, layer progress, elapsed and remaining time, nozzle and bed temperatures, and up to 30 minutes of temperature history. The monitor also shows a job thumbnail when the firmware supplies one. |
-| Thermal preview and diagnostics | Estimate shrinkage and warpage for a supported PLA job using live printer readings and its G-code. Review saved feature errors and request optional AI explanations. |
-| Backend services | Run authenticated reconstruction jobs with status, cancellation, and recovery. The server validates model downloads and supports GLB, OBJ, STL, and ASCII PLY output. It also provides server-side FDM slicing, LAN discovery, advanced STL checks, and printer fallbacks. The local XR3D Studio MCP service exposes printer discovery, STL inspection, and printer status. |
-| Structural analysis | Run a static solid solve from Android through the backend's Strecs3D-based Gmsh and CalculiX pipeline. View stress and displacement on the model, or export the full VTU. The API also accepts STEP. Mock mode provides a labelled demonstration. |
+The server defaults to port `8000`. When LAN pairing is available, the launcher prints its LAN address and setup code. On startup it generates `XR3D_API_TOKEN` in `.env` if a token is missing. Use [.env.example](../.env.example) for optional settings.
 
-### Which setup do I need?
+### Connect one or more phones
 
-| Workflow | Setup |
-| --- | --- |
-| Import, edit, share, or preview a model in AR | Android app. AR also requires a supported phone, Google Play Services for AR, and camera permission. |
-| Meshy with **My Meshy key** | Android app, internet, a personal Meshy API key, and credits. |
-| **Ask AI about this model** | Android app, internet, and a developer API key for OpenAI, Claude, or Gemini. Choose from the models returned for that key. |
-| Meshy with **Server key**, TRELLIS.2, Hunyuan3D, or Custom REST | Private server with the selected provider configured. Hosted providers require internet and credentials. Local TRELLIS.2 requires its own CUDA environment and weights. |
-| Offline Flashforge slicing and direct LAN printing | Android app and the intended printer on the same LAN. On-device slicing targets the Adventurer 5M series with its stock 0.4 mm nozzle. |
-| Direct OctoPrint, Moonraker, or PrusaLink | Android app and the reachable printer or printer host. Use a suitable pre-sliced file or set up server slicing. |
-| Printer fallback, Duet, Bambu LAN, or MCP | Private server. Install the XR3D Print Engine for discovery, model checks, Duet, and its supported fallbacks. Bambu LAN also requires a trusted printer certificate. |
-| Server-side slicing or FEM | Private server with the relevant optional runtime installed. |
+1. On the same trusted LAN, open **Settings → Find XR3D Server**, tap the discovered server, enter the setup code from the launcher, and tap **Connect**. If discovery finds no server, enter the displayed LAN address in that dialog and use the same code. Discovery uses mDNS (UDP 5353). Pairing and API requests use the server's configured HTTP port.
+2. To add another phone while the server is running, fill in **XR3D server URL** and **XR3D server access token** in Android Settings using the server endpoint and `XR3D_API_TOKEN` from `.env`. For example, use `http://192.168.1.20:8000/api/v1/reconstruct` on the LAN, `http://10.0.2.2:8000/api/v1/reconstruct` on the Android Studio emulator, or `https://xr3d.example.com/api/v1/reconstruct` for a private server behind an HTTPS reverse proxy. Use the actual address and port of your server.
 
-## Install the Android app
+Each setup code expires after ten minutes or one successful pairing. Android stores the server token and reuses it when reconnecting to the saved address, including after a server restart that preserves the token. Use a fresh setup code for a different address or when the server rejects the saved token. Restart the server when it is idle to generate a fresh code. Several trusted phones can use the same server concurrently. They share the server token and its permissions, and Android project libraries stay on their respective phones. Use HTTPS for connections outside the local network.
 
-Download it from android play store:
-## 🖨️ [XR3D: 3D Printing Any Images](https://play.google.com/store/apps/details?id=com.feaxr.xr3d)
-## Use the phone workflows
+The API, print engine, MCP, SLM, resin, and FEM workers use the same `.venv`. Workers still run in separate bounded processes. Existing `.venv-print` and `.venv-slm` directories and their old interpreter overrides are ignored by the backend. Android connects directly to supported printers and uses the backend for eligible fallbacks and advanced workflows. Direct LAN printing, on-device Flashforge slicing, and personal-key Meshy and Tripo generation can run with XR3D Server offline. See [third-party source and notices](PRINT-ENGINE-NOTICE.md).
 
-### Prepare your first filament print
+### Upstream dependencies
 
-Open **Home → First Print** to load a small built-in cube, import a model, or make one from photos. Select a printer and confirm the loaded filament, then slice and use **View layers** to inspect the toolpath before starting the print. **Practice without a printer** uses the phone's slicer and offers a simulated print after you inspect the layers. For server-assisted workflows, use **Find XR3D Server** in Settings and enter the setup code the first time you pair. The app reuses the saved pairing when you reconnect to the same server address.
+The installer reads [requirements.lock.txt](requirements.lock.txt) and [requirements.upstream.txt](requirements.upstream.txt). The latter pins public releases from [Kiln](https://github.com/codeofaxel/Kiln), [PySLM](https://github.com/drlukeparry/pyslm), and [Pyclipr](https://github.com/drlukeparry/pyclipr). For a fork, replace its entry with the fork's release wheel URL or a direct archive pinned to a full Git commit. A Kiln source archive needs `#subdirectory=kiln`. PySLM's package is at its repository root. For a Pyclipr fork, publish a wheel or a source release that includes its build submodules. Update the lock when a fork changes dependencies, then rerun the installer. The backend and Docker build use these sources directly. The Android build packages its native OrcaPhone slicer separately to keep Flashforge slicing on the phone.
 
-The Home shortcut disappears after you tap **Done** or **Start practice print** on a valid guided FDM layer preview, or finish a guided resin or metal simulation. Replay the guide from **Settings → First Print guide**. **Try a sample** reuses the original First Print Cube when it is still available in its original form.
+### Server model checks and MCP
 
-Choose **Check for printing** in First Print or the Viewer to review the model's size and mesh health. Compare an original and a repair preview before saving a repaired copy. Planar hole filling is optional. Open **Model versions** to return to the original. The First Print check can continue directly to offline FDM layers or the resin and metal simulators.
+Authenticated `GET /api/v1/print-engine` reports engine health, `GET /api/v1/print-engine/discover` finds printer advertisements from the server's LAN, and `POST /api/v1/print-engine/inspect` accepts a multipart `model` field containing an STL up to 24 MiB. Its optional `config` JSON accepts `nozzleMm` and `buildVolumeMm`. Results include dimensions, triangle count, printability, and recommendations.
 
-Use **Viewer → STL Export** to save Binary or ASCII STL. If XR3D cannot orient the surface consistently, it can save the raw triangles and tells you to repair the mesh before slicing.
+Configure your local MCP client to run the studio's Python interpreter with `-m backend.studio_mcp` from the project root while the XR3D server is running. The MCP server is named **XR3D Studio** and offers `discover_printers`, `inspect_stl`, and `printer_status`. `--model-dir` sets the directory the model tool can access. `--printers` points to a local JSON map of printer names to the same profiles accepted by `/printers/vendor/status`. Keep that file private because it can contain LAN access codes. `--api` selects a loopback HTTP or HTTPS studio API URL. Print starts go through the app's confirmation and one-use upload receipt.
 
-Open **Settings → AI model providers** to connect OpenAI (ChatGPT), Claude, or Gemini with a developer API key. Tap **Connect and load models**, then choose a model returned for that key. XR3D reuses the saved provider and model for print checks, CAD drafting, thermal explanations, and diagnostics. Each feature asks before sending its report or description. On the separate reconstruction screen, **Use my Meshy key** verifies a personal Meshy key and shows its credit balance before you generate from photos.
+## Choose an inference runtime
 
-### Create and print a part from text
+Edit the server's `.env` and restart XR3D Server to apply provider settings. Choose the provider in Android Settings or Reconstruction. **Offline Demo** creates a sample mesh on the phone. Connected reconstruction reports provider failures in the app.
 
-Open **Home → Text to 3D Models**. Describe a mounting plate, round spacer, or L-bracket. Choose **Draft dimensions with AI** to use the model list for your OpenAI, Claude, or Gemini API key, or enter the dimensions directly. Review the millimetre dimensions and any holes through the flat base.
+### Meshy online (single or multiple images)
 
-Tap **Build model** to generate a printable mesh on the phone, save it in your project library, and open it in the Viewer. Use **Check for printing** and **Prepare Print**, slice with the appropriate printer profile, and review the layers before confirming a print. To generate a STEP solid as well, pair XR3D Server and choose **Build with STEP**. You can then export the original dimensions from **STL Export → Save source STEP** after mesh repair or scaling. [XR3D Server CAD setup](backend/README.md#xr3d-cad)
+Select **Meshy Single Image** or **Meshy Multi Image** in Android. **My Meshy key** now contacts Meshy directly from Android and does not require this backend. Alternatively, set `MESHY_API_KEY` on the server and select **Server key** in Android. Existing personal-key server jobs retain their original route. See [complete Meshy workflow, restart handling and cost/cancellation limits](../docs/meshy.md). Meshy requires API credits and internet, not a local GPU.
 
-### Capture and reconstruct with Meshy
+### Hosted TRELLIS.2
 
-1. In **Settings**, choose **Meshy Single Image** for one photo or **Meshy Multi Image** for 2–4 photos of the same object.
-2. Select **My Meshy key** and enter a personal API key, or select **Server key** after configuring the backend with `MESHY_API_KEY`.
-3. In multi-view capture, open **Scan angles**, choose the angle you plan to shoot, then take the photo. Tap a gallery or older photo's thumbnail to set its angle manually. Use a front view first for Meshy.
-4. Tap **Reconstruct**, choose the provider settings, and generate the model. Open the result, inspect its geometry, and calibrate a known dimension before printing.
+Set `FAL_KEY` in `.env`, restart the API, and select **TRELLIS.2** in the app. The default `FAL_TRELLIS_MODEL` is `fal-ai/trellis-2`. The adapter polls the returned queue URL, propagates cancellation, and downloads and validates the GLB. Hosted execution requires a funded provider account and can incur provider charges. Live paid inference is unverified.
 
-A personal Meshy key is stored in Android Keystore-backed preferences. Paid generation requires internet and credits. Stopping tracking can leave the provider task running, so check task history before retrying an uncertain submission. [Meshy setup, formats, and recovery](docs/meshy.md)
+Provider reference: <https://fal.ai/models/fal-ai/trellis-2/api>.
 
-### Preview a part in AR
+### Local TRELLIS.2 (GPU computer, not Android inference)
 
-Open a saved model and tap **View in AR**. Complete the AR setup, allow camera access, and move the phone until it finds a table or floor. Tap that surface to place the model, then use **Pan**, **Tilt**, **Rotate**, or **Reset**. The AR preview supports meshes up to 400,000 triangles.
+Install the official CUDA runtime, model dependencies, and weights using <https://github.com/microsoft/TRELLIS.2>. Run the API and worker on the same filesystem, usually Linux/WSL with a supported NVIDIA GPU. The mobile app does not bundle the multi-billion-parameter model.
 
-After a backend FEM solve, tap **View result in AR** below the result viewport. Tap a tracked surface beside the physical object to compare it with the solved model at its saved scale. Switch between **Stress** (MPa) and **Displacement** (mm) while it stays placed. Use the placement controls to align the view manually. The colors represent the simulated load case, with displacement shown as a magnitude on the original shape.
+In `.env`, point the command to the upstream environment's Python and this project's worker:
 
-Turn on **Fit guides** to see cyan part bounds and an amber clearance envelope. Tap **Edit** beside the clearance value to set the margin from 0 to 250 mm. The margin extends around the sides and above the part. The envelope updates when you tilt the part and provides a visual estimate of fit.
-
-### Inspect metal SLM layers
-
-Choose **SLM Metal** in Settings or the Home technology menu, then open **Viewer → Preview or simulate**. **Generate preview** sends the model to the XR3D backend to generate layer contours and hatching. Inspect and measure layers, save a PNG snapshot, or save a ZIP for offline viewing. [Backend setup for PySLM](backend/README.md#optional-slm-preparation-with-pyslm)
-
-Tap **Estimate residual stress** in the metal workspace or, with **SLM Metal** selected, find it directly below **Run FE tests** in **Viewer → FEA XR**. The experimental estimate uses a nonlinear elastic–plastic model. Use an oriented solid in millimetres with build direction along +Z and include any supports in the same solid. Enter as-built elastic and plastic properties and signed inherent strains calibrated for the alloy and build process. Compare the **Attached** and **After cut** fields or export them as VTU for desktop visualization. [Server setup and workflow](backend/README.md#experimental-slm-residual-stress) · [NIST comparison](docs/slm-stress-benchmark.md)
-
-### Inspect resin exposure layers
-
-Choose **SLA Resin** and open **Viewer → Preview or simulate**. **Generate preview** checks the oriented model against the build volume and generates exposure masks on the backend. Scrub or play through layers to inspect exposed area and estimated cured volume. Use **Save ZIP** and **Open ZIP** for offline review. [Backend setup for resin previews](backend/README.md#resin-layer-previews)
-
-To send a prepared job, choose **Open resin printers → Add Printer**, select the model, and connect. In **Resin jobs → Send resin job**, select the matching file. The **ELEGOO Saturn 4 Ultra 12K** takes a `.goo` job over SDCP on the local network. **Prusa SL1 / SL1S** takes `.sl1` / `.sl1s` over PrusaLink with the printer's Digest username and password. **Formlabs Form 4** takes a single-build `.form` project through PreForm on a paired XR3D Server. Start the job at the printer, then check its status in XR3D. [Connection requirements and verification](backend/README.md#physical-resin-printer-integrations)
-
-### Practice with the offline print simulator
-
-For guided FDM practice, open **First Print → Filament**, choose the First Print Cube, and tap **Practice without a printer → Preview layers offline → View layers → Start practice print**. Print Monitor follows simulated progress and temperatures. Expand **Thermal preview** to compare heater and part results at checkpoints of the Standard PLA, 0.20 mm cube. The precomputed thermal replay is paired with that sample. Other practice models can still simulate printing and show temperature readings. **Done** in the layer preview is available when you only want to inspect the paths.
-
-For FDM practice with a printer profile, enable **Simulated printers** in Settings and select **XR3D Simulated FDM** in Printer Hub. Open a saved model and choose **Prepare Print** or **Express Print**. XR3D slices on the phone and shows the model name and actual sliced layer count in Printer Hub. Home labels the printer as simulated.
-
-The resin workspace offers Formlabs Form 4 and ELEGOO Saturn 4 Ultra 12K. The metal workspace offers EOS M 290 and Nikon SLM 280 2.0. Queue a simulated job from the offline sample, an imported model, or an XR3D preview. All profiles check the nominal build envelope. The simulator runs locally and supports layer progress, pause, resume, and cancellation. Imported model counts are estimates. A loaded XR3D preview supplies its actual layer count and views. Both editions include these features. [Formlabs dimensions](https://formlabs.com/uk/support/What-is-the-largest-part-I-can-print-on-a-Formlabs-printer/) · [ELEGOO specifications](https://global.elegoo.com/products/saturn-4-ultra-12k-10inch-monochrome-lcd-resin-3d-printer) · [EOS M 290 specifications](https://www.eos.info/metal-solutions/metal-printers/data-sheets/sds-eos-m-290) · [Nikon SLM 280 specifications](https://nikon-slm-solutions.com/wp-content/uploads/2024/04/Nikon-SLM-System-Brochure-SLM280-2.pdf)
-
-### Slice, print, and monitor
-
-1. Open **Printer Hub** from **Connect Printer** and use **Scan LAN** or add the printer manually. Allow local network access if Android asks. Verify that the profile matches the printer, nozzle, material, and build volume.
-2. In the viewer, inspect and calibrate the model. Use **Advanced Slicer** for supported FDM profiles, or export STL and slice it in your printer's slicer.
-3. Review the toolpath and tap **Start print…**, or upload an existing file through **Print G-code** or **Print sliced 3MF**, as appropriate. Verify the destination and confirm the start.
-4. For Flashforge, open the printer's **Print Monitor** to follow progress, temperatures, and the thumbnail when supplied.
-
-| Printer | Connection and file setup |
-| --- | --- |
-| FLASHFORGE Adventurer 5M / 5M Pro | Enable **LAN Only** and enter the IPv4 address, serial number, and LAN check code. The direct connection and optional server fallback use TCP 8898. Print plain `.gcode` generated for the intended machine. |
-| OctoPrint, Moonraker/Klipper, PrusaLink | Connect to the local host with its credentials. The app prefers the direct route. The XR3D Print Engine can provide a fallback using a private IPv4 target. |
-| Duet | Add it manually in Printer Hub with the LAN address and board password if configured. The XR3D server runs the adapter. |
-| Bambu LAN | Enable LAN Only and any firmware-required Developer Mode. Configure the private server with the verified printer certificate. Upload an externally sliced, single-plate, single-filament `.gcode.3mf` for the intended model and external spool. |
-
-Use **Express Print** for a supported saved model and printer after confirming the loaded material. Use **Advanced Slicer** when you want to inspect the toolpath first. If a start request times out, check the printer before trying again. [Printer setup, monitoring, and certificate pairing](docs/printer-adapters.md)
-
-## Install the private backend
-
-Use Python **3.12** with `venv` support. The installer creates `.venv` if needed and installs the API, print engine, SLM and resin preview workers, and Python FEM libraries into that one environment. It preserves your `.env` and projects. Kiln and PySLM come from pinned upstream releases. [Upstream sources and fork setup](backend/README.md#upstream-dependencies)
-
-### Windows
-
-1. Double-click **Install XR3D Server.bat**. On 64-bit x86 Windows, setup also installs the verified CalculiX solver if needed.
-2. Double-click **Start XR3D Server.bat** and leave the window open. It shows a one-time phone setup code and the server's LAN addresses.
-
-To create the environment yourself first, run `py -3.12 -m venv .venv` from the project folder before opening the installer.
-
-### Linux
-
-```bash
-# Debian or Ubuntu system packages for FEM and the PySLM clipping library
-sudo apt install calculix-ccx libglu1-mesa build-essential cmake
-bash install-xr3d-server.sh
-bash start-xr3d-server.sh
+```dotenv
+XR3D_LOCAL_COMMAND=["/absolute/path/to/trellis-env/bin/python", "/absolute/path/to/xr3d/backend/workers/trellis2.py"]
+XR3D_LOCAL_PROVIDER=TRELLIS_2
 ```
 
-Use a Python 3.12 installation with `venv` and its development headers. Linux builds PySLM's clipping dependency, Pyclipr, from the published source using CMake and a C++17 compiler.
+The adapter passes one absolute request JSON path as the final argument. That file contains `images`, `output`, `max_poly_count`, `texture_resolution`, and the other request settings. A worker must create a valid **uncompressed GLB** at `output`, then exit zero. Logs are retained in `backend-data/JOB_ID/worker.log`. GPU/model errors become failed jobs, never invented geometry.
 
-In Android **Settings → Find XR3D Server**, select the PC on the same Wi-Fi, enter the one-time code from the Start window, and tap **Connect**. If discovery is unavailable, enter the address displayed on the PC in the same dialog. A fresh app install has no preconfigured server. The code expires after 10 minutes or one successful connection. Restart the launcher to create a new code.
+The included worker follows the upstream `Trellis2ImageTo3DPipeline` and `o_voxel.postprocess.to_glb` APIs. Its local pipeline resolution follows upstream defaults. Hosted quality presets map to 512, 1024, or 1536. For either TRELLIS.2 adapter, use **Single View** in Android and supply one photo. Actual local GPU execution still needs verification on the intended CUDA environment.
 
-For manual setup, enter the endpoint below in **XR3D server URL** and the private `XR3D_API_TOKEN` from `.env` in **XR3D server access token**. AI provider keys stay on the server.
+### Other models
 
-| Client | XR3D server URL |
-| --- | --- |
-| Android emulator on the server computer | `http://10.0.2.2:8000/api/v1/reconstruct` |
-| Physical phone on the same trusted LAN | Use `http://SERVER_LAN_IP:8000/api/v1/reconstruct`. The Start launcher displays the PC's LAN IP. |
-| Remote client | `https://YOUR_HOST/api/v1/reconstruct` behind a TLS reverse proxy. |
+Hunyuan can use a custom local worker through the same file contract with `XR3D_LOCAL_PROVIDER=HUNYUAN_3D`, or a compatible fal endpoint configured with `FAL_HUNYUAN_MODEL`. The generic hosted adapter expects an `image_url` input and `model_glb` or `model_mesh` output; verify the exact model schema before enabling it. There is no bundled Hunyuan worker.
 
-Use `/health` for basic liveness and `/api/v1/docs` for the interactive API. The authenticated `/ready` endpoint reports inference and slicing configuration. Run one backend worker for one trusted owner and keep `XR3D_DATA_DIR` persistent. [Backend setup, operations, and recovery](backend/README.md)
+Android supports Tripo3D directly with a personal key and one photo. The server has no Tripo or Pixal adapter. Pixal remains hidden in Android. A new server provider needs a verified adapter that follows the existing `/jobs` contract. Custom REST can target another compatible XR3D server.
 
-### Docker
+## XR3D CAD
 
-Copy `.env.example` to `.env` if needed and set a private `XR3D_API_TOKEN` before starting the container. This example publishes the server on the host's loopback interface. For a trusted LAN, publish on the host's LAN address and restrict access to that network.
+Run the standard **Install XR3D Server** launcher again to add CAD to the same Python 3.12 environment, then restart the server. The installer and Docker image fetch the pinned release from the package index. In Android, open **Home → Text to 3D Models**. Use **Build model** for a printable mesh generated on the phone, or pair the server and choose **Build with STEP** to generate an editable STEP solid. The app handles optional text interpretation using the user's selected provider. The server receives the reviewed dimensions and builds the solid locally.
 
-```bash
-docker build -f backend/Dockerfile -t xr3d .
-docker run --rm --env-file .env -e XR3D_DATA_DIR=/data -p 127.0.0.1:8000:8000 --mount type=volume,source=xr3d-data,target=/data xr3d
+- Authenticated `GET /api/v1/cad` reports whether the CAD packages are installed.
+- Authenticated `POST /api/v1/cad/generate` takes JSON such as `{"design":{"kind":"plate","width":30,"depth":20,"thickness":3,"holes":[{"x":6,"y":10,"diameter":4}]}}`. The API Explorer also documents the spacer and L-bracket schemas. Dimensions are in millimetres.
+- The response is `xr3d-design.zip` with `model.stl`, the original `model.step`, and `design.json`. One isolated worker builds at a time with a 45-second deadline. Its temporary files are cleaned up after the response is prepared.
+- The dependency runs inside the XR3D worker, with upstream telemetry disabled. XR3D provides the app workspace and API. [Dependency release](https://github.com/earthtojake/text-to-cad/releases/tag/v0.11.30) · [MIT license](CAD-LICENSE)
+
+## Geometry and export
+
+The API validates real GLB geometry, enforces the requested triangle budget, preserves textures in GLB when enabled, and converts to OBJ, STL, or ASCII PLY. glTF uses metres/Y-up; the Android reader and non-GLB conversion consistently convert to millimetres/Z-up. Image generation does not recover reliable physical dimensions: calibrate dimensions in the app before printing.
+
+Android supports uncompressed GLB scene transforms, triangle lists/strips/fans, OBJ, STL, and ASCII PLY. Draco/meshopt compression, sparse glTF accessors, external texture preview, USDZ and STEP are not implemented. Unsupported geometry is rejected. The current viewer displays geometry shading; it is not a full PBR renderer.
+
+## Optional real FDM slicing
+
+Install PrusaSlicer 2.9.2+ and set `XR3D_SLICER_EXECUTABLE` in `.env` to its CLI executable. Use `prusa-slicer-console.exe` on Windows or `prusa-slicer` on Linux. Set `XR3D_SLICER_PROFILE` to one exported, calibrated `.ini` profile for the intended printer, then restart the server. `POST /api/v1/slicer/slice` accepts multipart `model` (watertight STL in millimetres) and `config` (JSON), validates the model and build volume, then returns G-code generated by PrusaSlicer. Supported support styles are None, Normal, and Organic.
+
+On the phone, open **Home → First Print** for a guided filament workflow, or **Viewer → Prepare Print** for the slicer. Choose the saved printer profile and loaded filament, tap **Slice Model**, then use **View layers** to inspect the G-code before confirming **Start print**. Supported Flashforge profiles slice on the phone. **Practice without a printer** also runs on the phone. After reviewing the layers, choose **Start practice print** to follow simulated progress and temperatures. Use the manufacturer's slicer when the printer requires a vendor-specific file, such as Bambu's sliced `.gcode.3mf`.
+
+Verify printer profiles and generated toolpaths on the intended FDM printer. [PrusaSlicer CLI documentation](https://github.com/prusa3d/PrusaSlicer/wiki/Command-Line-Interface)
+
+## Optional SLM preparation with PySLM
+
+The standard installer and Docker image include the pinned PySLM package in the backend environment. [PySLM documentation](https://pyslm.readthedocs.io/en/latest/) · [PySLM license](https://github.com/drlukeparry/pyslm/blob/master/LICENSE)
+
+- `GET /api/v1/slm` checks the optional runtime.
+- `POST /api/v1/slm/preview` accepts multipart `model` (a closed STL in millimetres) and `config` (JSON). Both endpoints use the XR3D server token. Try them in `/api/v1/docs`.
+- The response is `xr3d-slm-preview.zip`. `manifest.json` records the engine version, settings, XYZ limits, source-to-preview translation, layer count, and total contour and hatch length. `layers.jsonl` has one JSON object per layer, including the slicing plane at `zMm`, layer thickness, and ordered `paths`. Each `contour` stores a connected XY polyline. Each `hatch` stores consecutive pairs of XY points, with a separate line segment for each pair. Coordinates are in millimetres, with the bottom of the model aligned to Z = 0.
+- Preview requests are limited to 24 MiB, 250,000 triangles, 2,000 layers, and 500,000 scan segments. Additional limits on model dimensions, combined complexity, and runtime keep large previews bounded. One preview runs at a time.
+
+For a small geometry test, paste this into the `config` field.
+
+```json
+{"layerThicknessMm":0.5,"hatchSpacingMm":0.4,"strategy":"stripe","hatchAngleDeg":5,"layerRotationDeg":67}
 ```
 
-The image installs the API, print engine, PySLM previews, and FEM in one Python environment. Server-side FDM slicing uses an optional PrusaSlicer executable and printer profile. Local AI inference runs as a separate provider with its own model runtime, CUDA setup, and weights.
+`strategy` accepts `parallel`, `stripe`, or `island`. Hatch spacing and thickness are geometry inputs for preview. In Android, select **SLM Metal**, then open **Viewer → Preview or simulate**. Use **Generate preview** to compute layers on the server or **Open ZIP** to inspect an existing archive. The offline simulator runs on the phone with a sample or a loaded model. Use the machine manufacturer's software to prepare files for a physical metal print.
 
-### Optional backend capabilities
+## Resin layer previews
 
-- **AI providers** — Set `MESHY_API_KEY` for shared Meshy access or `FAL_KEY` for hosted TRELLIS.2. For local TRELLIS.2, install the upstream GPU runtime and set `XR3D_LOCAL_COMMAND` to the worker command as a JSON argument list. Hunyuan3D requires a compatible local worker or a configured fal endpoint. [Provider configuration and worker contract](backend/README.md#choose-an-inference-runtime)
-- **Printer fallback, STL checks, and MCP** — Check the installed XR3D Print Engine at `GET /api/v1/print-engine`. With the backend running, configure a local MCP client to launch `.venv`'s Python with `-m backend.studio_mcp` from the project root. This exposes `discover_printers`, `inspect_stl`, and `printer_status`. [Print Engine and MCP setup](backend/README.md#server-model-checks-and-mcp)
-- **Server-side FDM slicing** — Install PrusaSlicer 2.9.2 or later, export the intended printer's calibrated `.ini` profile, and set `XR3D_SLICER_EXECUTABLE` and `XR3D_SLICER_PROFILE` in `.env`. Use `prusa-slicer-console.exe` on Windows or `prusa-slicer` on Linux. [Server slicing setup](backend/README.md#optional-real-fdm-slicing)
-- **Metal SLM preparation API** — PySLM generates layer contours, parallel/stripe/island hatching, and scan lengths from an STL. The endpoint returns a machine-neutral preview ZIP. [PySLM setup and API](backend/README.md#optional-slm-preparation-with-pyslm)
+Resin layer previews use PySLM in the shared backend Python environment. `GET /api/v1/resin` checks whether the runtime is configured. `POST /api/v1/resin/preview` accepts multipart `model` (closed STL in millimetres) and `config` (JSON). Both require the XR3D server token. For a small preview test, use this configuration in `/api/v1/docs`.
 
-### Enable Strecs3D FEM
+```json
+{"layerThicknessMm":0.1,"pixelSizeMm":0.1,"buildVolumeMm":[120,68,150],"rotationDeg":[0,0]}
+```
 
-The installer includes Gmsh and discovers CalculiX from your installation or system `PATH`. Set `XR3D_CCX_EXECUTABLE` in `.env` to select a specific CalculiX binary. [CalculiX downloads](https://www.dhondt.de/)
+The backend applies X and Y tilt, aligns the lowest point with Z = 0, and checks the part’s dimensions against the supplied build volume. The preview ZIP contains `manifest.json` and one binary PNG per layer. The masks share a fixed XY grid cropped to the oriented model. Per-layer exposed area is computed from the number of white pixels. Estimated cured volume integrates that area over layer thickness and describes the model geometry. The preview omits supports, resin use outside the model, exposure timing, and printer-specific export. SLM and resin share one preview slot.
 
-Restart the backend and check the authenticated `GET /api/v1/fem`. In Android Settings, pair with XR3D Server or enter its URL and access token manually. Open a saved, closed solid in the Viewer and choose **FEA XR**. If the demo is active, tap **Use backend**. Select fixed and loaded faces, or edit their XYZ boxes in millimetres. Set the material, force, and element size, then tap **Run FE tests**. Switch between **Stress**, **Displacement**, and **Solid** to inspect the result. Tap **Export VTU** to keep a copy of the full result.
+In Android, select **SLA Resin**, then open **Viewer → Preview or simulate** to generate a preview on the server, open a saved preview ZIP, or practice with the offline print simulator.
 
-For an offline example, open **FEA XR → Try demo → Run Demonstration**. The example shows illustrative stress and displacement heatmaps for the built-in cube.
+## Physical resin printer integrations
 
-For a dense GLB or STL, use **Check and prepare surface** before choosing loads and supports. The app uploads the saved file, and the backend prepares a separate surface with at most 80,000 triangles. Review the triangle counts, sampled surface change, and prepared preview before tapping **Use prepared surface**. **Preparation settings → Exterior as solid** fills cavities only when explicitly selected and when the server can identify a closed exterior. Use this approximation only for a solid load case.
+Use **Printer Hub → Add Printer** or **Open resin printers** from the resin workspace. After connecting, choose **Resin jobs → Send resin job**. Start the accepted job on the printer and compare the displayed state with XR3D. These integrations have protocol fixture coverage. Physical printer verification is pending.
 
-For FDM, SLM, or SLA parts with direction-dependent stiffness, choose **Transversely isotropic** and select a material preset. Confirm the build direction and use **Edit elastic constants** to enter measured values when available. The SLM and SLA layer previews can open FEM for the same model and carry over the build direction. For a supported PLA print, use [Thermal preview in Print Monitor](#check-a-prints-thermal-behavior) for the separate thermal analysis. [Material presets and sources](docs/fem-material-presets.md)
+- **ELEGOO Saturn 4 Ultra 12K** uses SDCP v3 over the local network. Scan for the printer or enter its IPv4 address. Prepare a matching `.goo` in CHITUBOX or Encrust. XR3D checks for the Saturn 4 Ultra model name and 12K panel dimensions, sends checksum-verified segments, and shows the reported print layer. [SDCP specification](https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0) · [Encrust Saturn profile](https://encrust.app/printers/elegoo-saturn-4-ultra/)
+- **Original Prusa SL1 / SL1S** uses the PrusaLink v1 API with firmware that advertises PUT uploads. Enter the printer's IPv4 address and Digest credentials from its Network settings. Slice for the exact printer in PrusaSlicer and send the `.sl1` or `.sl1s` file. XR3D shows the job progress and time reported by the printer. [PrusaLink documentation](https://help.prusa3d.com/article/prusalink-sl1-sl1s_146094)
+- **Formlabs Form 4** uses the local PreForm API v1 on the same PC as XR3D Server. Start PreForm Server or enable the API in PreForm, set `XR3D_PREFORM_PORT` in XR3D's `.env` to the API port, and restart XR3D Server. Pair the Android app with XR3D Server. Add the printer using its PreForm serial name, and send a reviewed, single-build `.form` project. XR3D Server queues it locally with immediate printing disabled. XR3D displays printer state and the available time estimate. The API authenticates XR3D requests and forwards them only to the configured loopback port. [PreForm API](https://developer.formlabs.com/api-reference/) · [PreForm Server downloads](https://formlabs.com/support/Formlabs-API-downloads-and-release-notes/)
 
-The phone submits the saved mesh as an STL in millimetres. The backend checks the solid, sizes the first mesh locally around geometric features and boundary conditions, and then refines regions with higher estimated FEM error. The results card shows whether the refinement targets were met. Dense heatmaps are simplified for the phone and the VTU includes the full solver mesh. The desktop API also accepts STEP directly. [Request format and cantilever example](backend/README.md#strecs3d-fem)
+## Strecs3D FEM
 
-### Estimate FDM warpage
+The standard installer includes the Python FEM libraries. On x86-64 Windows it installs a checksum-verified CalculiX 2.24 executable when needed. Linux uses the system `ccx` command and GLU library. `XR3D_CCX_EXECUTABLE` in `.env` can select a different solver installation. [CalculiX project](https://www.dhondt.de/)
 
-After slicing a bed-supported FDM part, tap **Estimate warpage** in the slicer. Enter measured effective in-plane and through-layer shrinkage as positive percentages and tap **Estimate on server**. Use **Nominal**, **Deformed 1×**, and **Deformed 10×** to compare the result. The server runs CalculiX directly and returns a lightweight displacement preview and base flatness variation. [Warpage assumptions and API](backend/README.md#quick-fdm-warpage)
+Connect the server in Android Settings, open a saved model, then choose **Viewer → FEA XR**. Select **Use backend** if the demo is active. For a reconstructed model, use **Prepare for FEM → Check and prepare surface** before selecting supports and loads. A valid original passes through unchanged. If repair is needed, compare the two surfaces and choose **Use prepared surface** to analyze the repaired copy. This resets the fixed and loaded regions for the revised geometry. The project model stays as saved, and **Restore original surface** is available in the FEM session.
 
-### Check a print's thermal behavior
+Pick the fixed and loaded regions, set the material, force, and mesh size, then tap **Run FE tests**. Inspect stress and displacement, open **View result in AR**, or export the full VTU. The Android app sends STL. The API also accepts STEP directly. The Android **Try demo** mode displays illustrative heatmaps locally.
 
-Start a supported PLA print on the Adventurer 5M series from XR3D. The accepted job opens **Print Monitor** with the actual nozzle and bed readings. Expand **Thermal preview** to run an estimate once two layers have finished. Pair XR3D Server if needed, set the room temperature (25 °C by default), and estimate on demand or turn on **Auto update** while viewing the preview. **On the bed** shows the modeled temperature and deformation of deposited layers. **Cool as-is** forecasts cooling and release for those layers. **Finish & cool** forecasts the complete part under the planned settings. Thermal analysis uses the saved toolpath and telemetry and can run while printing continues. Reopen the monitor from Printer Hub at any time.
+- `GET /api/v1/fem` reports runtime availability, including `surfacePreparationConfigured`, supported material models, and planned analyses.
+- `POST /api/v1/fem/prepare-surface` accepts a self-contained GLB or an STL in millimetres as multipart `model`. Uploads are limited to 24 MB and 400,000 input triangles. Dense closed solids are simplified only when the prepared surface passes topology, volume, and sampled geometry checks. The returned STL remains within the solver's 80,000-triangle limit. Optional `voxel_size_mm` controls surface reconstruction. Set `exterior_as_solid=true` only to fill cavities by using a verified outer shell. The `X-XR3D-FEM-Preparation` JSON header reports triangle counts, surface deviation, and any interior surfaces or debris omitted. Preparation runs in a bounded subprocess and shares the FEM slot. It can run without CalculiX.
+- `POST /api/v1/fem/solve` accepts multipart `model` (one closed STL or STEP solid up to 24 MiB) and `config` (JSON). It returns `xr3d-fem.vtu` and summary headers for peak nodal von Mises stress in MPa, maximum displacement in mm, and mesh counts.
+- Android sends the optional multipart field `output_format=mobile` to get a ZIP with the full VTU and a compact exterior mesh. The exterior uses the same solve's nodal von Mises stress in MPa and displacement magnitude in mm. Requests without this field receive the VTU directly.
+- XYZ coordinates and element size are in millimetres. `forceN` is the total XYZ force in newtons, distributed over the selected triangles. A coordinate box must contain all three corners of each selected triangle. Give flat faces a small tolerance. STEP requests can also select a Gmsh surface tag with `{"faceId": 1}`. Each fixed region constrains all three translations.
+- `meshMode` defaults to `adaptive`, which starts with local sizing near curvature, sampled thin STL regions, and fixed and loaded faces. CalculiX supplies integration-point stresses for a stress-recovery error estimate. The backend performs up to three solves and checks for at most 7.5% estimated relative energy error and 2% change in load work between passes. `automatic` runs the initial locally sized mesh only. `uniform` requests a single global size. The backend returns the last valid solve if later refinement exceeds the job budget or changes the selected boundary regions substantially. On repaired meshes, each refined surface triangle inherits the original support and load selection from its parent.
+- For closed STL models, the worker checks for overlapping triangles and tries CGAL surface repair before Gmsh meshing. fTetWild is a fallback when Gmsh cannot build a valid volume mesh. The default repair tolerance is the smallest of 1 mm, 0.05% of the bounding box diagonal, and 5% of the requested size. `repairToleranceMm` overrides it. Repairs can simplify dense triangulations and are checked against the original for topology, volume change, and sampled surface deviation in both directions. Subsequent refinement bisects shared tetrahedral edges while preserving the accepted repaired surface. Open and disconnected models are rejected. Use the original STEP for parts with critical tolerances when it is available.
+- The `X-XR3D-FEM-Mesh-Status`, `X-XR3D-FEM-Mesh-Passes`, and `X-XR3D-FEM-Mesh-History` response headers report the refinement outcome and the error and load work for each completed pass when available. `X-XR3D-FEM-Surface-Deviation-Mm` reports the sampled deviation when the STL fallback was used. The mobile ZIP contains the full VTU and a heatmap preview capped at 12,000 triangles. The preview cap does not reduce the solver resolution.
 
-In **Displacement**, the gray reference shows the undeformed solver surface and the colored surface shows modeled displacement for the selected scenario. Choose **Translucent**, **Outline**, or **Off**. Use **1×** for true modeled scale, or **10×** and **100×** to exaggerate small deformations visually. The legend and dimensional estimates use the modeled values in millimetres.
+Surface preparation tries cleanup and intersection repair before voxel reconstruction. It removes only small, clearly exterior fragments automatically. Reconstruction can bridge small gaps, and its output must pass the single-solid, intersection, and sampled-distance checks. A successful preparation describes an approximation. Inspect functional holes, wall thickness, and important dimensions before accepting it. Large gaps, ambiguous components, or parts too thin at the selected resolution can be rejected. A clean STEP or STL can still go straight to the existing solve operation.
 
-**Explain with AI** is available below thermal or quick-warpage results. Choose OpenAI, Claude, or Gemini and confirm sending the summary. XR3D sends numerical results and model assumptions to that provider. The paired XR3D Server receives G-code and printer readings for the simulation. [Model and limitations](backend/README.md#live-fdm-thermal-preview)
+```json
+{
+  "elementSizeMm": 4,
+  "youngsModulusMpa": 200000,
+  "poissonsRatio": 0.3,
+  "fixed": [{"minMm": [-0.01, -5.01, -5.01], "maxMm": [0.01, 5.01, 5.01]}],
+  "loads": [{
+    "region": {"minMm": [99.99, -5.01, -5.01], "maxMm": [100.01, 5.01, 5.01]},
+    "forceN": [0, 0, -100]
+  }]
+}
+```
 
-### Review recent errors
-
-Open **Settings → Diagnostics** to view or clear recent handled feature errors. XR3D records operation names, timestamps, occurrence counts, and diagnostic categories or available HTTP status codes on the phone for up to seven days. **Ask AI about these errors** sends the displayed recent-error report only after you pick a provider and confirm. The report uses structured fields and excludes credentials, endpoints, filenames, printer IDs, raw response bodies, and stack traces.
-
-## Scope and verification
-
-Both Lite and Pro debug APKs built successfully and passed 146 Android unit tests per edition. Emulator checks covered the offline FEA heatmaps, dense result rendering, STL export naming, scale validation, First Print replay, and offline thermal monitoring. Lite debug lint passed. Google’s test interstitial opened and dismissed successfully on the Android 16 emulator. The backend verification history includes 80 passing tests with the native FEM runtime configured.
-
-- **Android and AR** — The viewer renders geometry shading. AR placement, controls, and fit guides were tested on an LG V35. The emulator verified that scan angles survive an app restart and that saved photos reach the reconstruction screen.
-- **Geometry and AI** — Inspect reconstructed geometry and calibrate its scale before printing. The current importer supports uncompressed geometry with compatible glTF data. Tripo, Pixal, compressed glTF geometry, and machine-specific resin and metal slicing are outside the available workflows. Live Meshy generation and local CUDA inference still need acceptance testing.
-- **Printing** — An Adventurer 5M with its stock 0.4 mm nozzle completed PLA test jobs using G-code sliced on Android and sent through the backend bridge. During a 20-layer test, XR3D used live heater readings and the saved toolpath to return a cooling forecast while printing continued. The thermal forecast still needs calibration against physical measurements. Direct LAN paths have protocol coverage. Physical direct-route printing, 5M Pro, Bambu LAN, and Duet still need hardware print validation.
-- **Structural analysis** — The backend solves static loads on one solid with isotropic or transversely isotropic linear elastic properties. STEP and STL benchmarks and an HTTP solve of the bundled Strecs3D cantilever ran with real Gmsh and CalculiX on Windows. Linux FEM still needs an end-to-end solve. Stress-based region segmentation, variable-density infill, and Strecs3D's slicer-specific 3MF export are outside the current FEM integration.
-
-### Run the checks
-
-Run these Gradle checks from the project root. On Linux or macOS, use `./gradlew` as the wrapper.
+This example fixes the end at X = 0 and loads the X = 100 end of a 100 × 10 × 10 mm beam centred on Y and Z. Save the JSON as `fem-config.json` and set `XR3D_API_TOKEN` in your terminal before running the request. In Windows Command Prompt, run:
 
 ```bat
-gradlew.bat :app:testLiteDebugUnitTest :app:testProDebugUnitTest :app:lintLiteDebug
+curl.exe -H "Authorization: Bearer %XR3D_API_TOKEN%" -F "model=@beam.stl" -F "config=<fem-config.json" -o beam.vtu http://127.0.0.1:8000/api/v1/fem/solve
 ```
 
-Install `pytest` in the backend virtual environment, then run `python -m pytest backend/tests -q -p no:cacheprovider` with that environment's Python. Configure Gmsh and CalculiX to include the native FEM tests. [Verification history](docs/verification.md) · [Release acceptance checklist](docs/release-readiness.md)
+In Linux or WSL, use `curl` and `$XR3D_API_TOKEN` in the same command.
 
-### Troubleshooting
+The backend worker adapts the mesh, solver, and export workflow from Strecs3D. It uses quadratic tetrahedra and linear static elasticity. XR3D writes the input deck and executes CalculiX directly. `Stress` is the scalar von Mises field in Pa used by the Strecs3D VTU importer. `StressTensor` is in Pa, `Displacement` is in mm, and `Strain` is dimensionless. The solve describes the effective solid under external load. Predicting failure or the strength of layer bonds requires separate directional strength data and a failure model. [Strecs3D upstream](https://github.com/tomohiron907/Strecs3D) · [Strecs3D license](STRECS3D-LICENSE)
 
-- **Phone cannot reach the backend** — Check the URL, token, server bind address, and firewall. Use the server's LAN IP on a physical phone and `10.0.2.2` on the local Android emulator.
-- **Meshy fails** — Check the key source, credits, internet access, and image count. If submission status is uncertain, check the provider's task history before retrying.
-- **AR cannot start** — Check ARCore compatibility, Google Play Services for AR, and camera permission. Move slowly over a well-lit table or floor to find a placement surface.
-- **Slicing or printing fails** — Confirm the mesh is closed and fits the print volume, the selected profile matches the loaded material and hardware, and the printer is reachable in its supported LAN mode.
-- **FEM solve is unavailable** — Check the backend's active Python environment, Gmsh native dependencies, and CalculiX path. If the model or a region is rejected, verify it is one closed solid and the fixed and load regions cover actual exterior faces.
+For FDM, SLM, or SLA, choose **Transversely isotropic** in FEM when stiffness is approximately uniform within the layer plane. The phone accepts GPa and the API uses MPa. Specify the layer normal in the model's XYZ coordinates. The **Analyze in FEM** link in an XR3D layer preview transfers the SLM build axis or the SLA build axis after the preview tilt. For an imported model, confirm the build axis before solving. Supply measured constants for the intended print settings, heat treatment, or resin post-cure. **Isotropic** remains available and uses the original request fields.
 
-## Project components and notices
+API clients can send `transverseIsotropy` in place of both `youngsModulusMpa` and `poissonsRatio`. Its five elastic constants are `inPlaneYoungsModulusMpa`, `throughLayerYoungsModulusMpa`, `inPlanePoissonsRatio` (ν₁₂), `crossPlanePoissonsRatio` (ν₁₃ under in-plane load), and `crossPlaneShearModulusMpa` (G₁₃ = G₂₃). `buildDirection` is a nonzero XYZ vector normal to the layers. Adaptive mesh refinement uses the material's local elastic compliance. The `X-XR3D-FEM-Material-Model` response header identifies the solved material model.
 
-- [Android app](app/) and [architecture](docs/architecture.md)
-- [XR3D backend](backend/README.md) and [API documentation notes](backend/README.md#api-and-deployment)
-- [Bundled OrcaPhone slicer core and license](external/orcaphone/README.md)
-- [Kiln-based XR3D Print Engine source and notices](backend/PRINT-ENGINE-NOTICE.md)
-- [Strecs3D license](backend/STRECS3D-LICENSE)
+General thermo-mechanical coupling remains planned.
+
+### Experimental SLM residual stress
+
+Install CalculiX using the same setup as server FEM. The metal workspace on the phone exposes **Estimate residual stress** for a selected model. The analysis activates groups of layers, applies directional inherent strain through nominal hatch orientation, and models rate-independent von Mises yielding with bilinear isotropic hardening. The temperature variable in the solver deck is a load parameter for inherent strain. There is no thermal conduction solve.
+
+- Send authenticated multipart `POST /api/v1/slm/residual-stress` with `model` (closed STL in millimetres with build direction +Z, up to 24 MB) and `config` (JSON). The request schema defines the material, build, and cut inputs. The job limit is 180 seconds. [Request schema](services/slm_stress.py)
+- Use `GET /api/v1/slm` to check `residualStressConfigured`. The estimate uses the same Python environment and CalculiX executable as FEM. It does not require PySLM.
+- The ZIP contains `attached.vtu`, `released.vtu`, compact Android previews, and `summary.json`. VTU files contain six stress components in MPa, nodal displacement in mm, and equivalent plastic strain. A cut starts at the minimum X edge. Set an X limit for partial release.
+- Calibrate the inherent strains to the actual alloy and build recipe. The NIST IN625 bridge comparison reproduced the post-cut bend profile while internal elastic-strain errors remained substantial. [Reproducible benchmark and measured data](../docs/slm-stress-benchmark.md)
+
+### Quick FDM warpage
+
+After slicing in Android, select **Estimate warpage**. Provide effective in-plane and through-layer contraction from a calibration for the same filament and print setup. The backend combines up to eight groups of print layers on a fixed brick mesh and runs successive quasi-static CalculiX steps. The estimate assumes rigid first-layer adhesion until release and approximates the part with rasterized deposition paths. The result reports the variation across the bottom surface after fitting its reference plane and shows vertical displacement on the deformed shape. Calibrate and check against a separate printed shape before relying on the reported values.
+
+- Send authenticated multipart `POST /api/v1/fem/warpage` with `toolpath` (labelled, planar, single-extruder G-code up to 24 MB) and a JSON `config` containing `inPlaneShrinkagePercent`, `throughLayerShrinkagePercent`, `firstLayerHeightMm`, and `nozzleDiameterMm`. `poissonsRatio` is optional and defaults to 0.35.
+- The result is an `XRW1` binary surface preview with three displacement components in millimetres. The estimator excludes skirt, brim, and support paths and requires one connected part with a bed-supported first layer. Arc-fit moves and spiral vase extrusion require a different slice. The estimate uses the available CalculiX executable and standard XR3D Python environment.
+
+### Live FDM thermal preview
+
+Start a supported PLA print from XR3D. In **Print Monitor → Thermal preview**, choose **Estimate thermal behavior** after at least two layers have finished. The server uses the matching G-code and printer readings to estimate the current part on the bed, the deposited part after cooling, and the full part after printing and cooling. The Android displacement view can show the undeformed reference as a translucent surface or outline. The offline First Print Cube replays precomputed results on the phone.
+
+Send authenticated multipart `POST /api/v1/fem/thermal` with the matching `toolpath` (feature-labelled, planar G-code) and `config` (JSON). The request includes measured history, reported completed and total layers, estimated timing, first-layer height, nozzle diameter, and room temperature. The app matches the running job to the filename acknowledged at submission. The `thermalPreviewConfigured` field on authenticated `GET /api/v1/fem` reports runtime availability.
+
+The worker activates up to eight groups on a fixed, bounded deposition mesh. It integrates a coarse heat-transfer network using bed contact, fan-dependent convection, and the observed nozzle and bed readings. A staged quasi-static thermoelastic solve gives an attached snapshot and two forecasts after cooling and releasing the bed constraint. The model uses a provisional generic PLA preset with an effective stress-free temperature, temperature-dependent stiffness, and directional expansion. It estimates layer timings between observations. The returned archive contains numerical results and three mobile previews.
+
+Version one supports one bed-supported part on the matching Adventurer 5M-series PLA job. It assumes the part stays attached until the modeled release. Small features, supports, printer-specific airflow, material relaxation, and early separation can change the result. Calibrate with dimensional and temperature measurements before relying on the predictions. The thermal preview shares the FEM worker slot, and its optional mobile auto-update requests at most one new checkpoint per minute while open.
+
+## API and deployment
+
+On the server computer, open the [XR3D API Explorer](http://127.0.0.1:8000/api/v1/docs) to submit requests and inspect responses, or the [API Reference](http://127.0.0.1:8000/redoc) to browse the operations. Use **Authorize** in the Explorer and enter the server token for protected endpoints. The Explorer is a developer tool. Change persistent server settings in `.env`, edit calibrated printer profiles in PrusaSlicer, and use Android for visual print preparation and FEM.
+
+The interactive pages load their browser libraries from a CDN. The [OpenAPI JSON](http://127.0.0.1:8000/api/v1/openapi.json) is served locally and is available offline.
+
+`GET /health` checks liveness without a token. Authenticated `GET /ready` reports configured inference and slicing. Its HTTP status reflects inference readiness, so inspect `slicingConfigured` separately. `GET /api/v1/providers` lists provider capabilities, and `GET /api/v1/fem`, `/api/v1/slm`, and `/api/v1/resin` report runtime availability. Live provider and hardware checks require running their corresponding workflows.
+
+The private server bridges Bambu MQTT/FTPS and FLASHFORGE Adventurer 5M-series HTTP under authenticated `/api/v1/printers/vendor` routes. The XR3D Print Engine handles Duet and eligible fallbacks for OctoPrint, Moonraker, and PrusaLink. These adapters work independently of AI inference configuration. See [printer adapter setup and limitations](../docs/printer-adapters.md), including trusted Bambu certificates and the separate printer LAN access or check code.
+
+### Concurrent jobs and storage
+
+Run exactly **one Uvicorn worker** for this private, single-owner server. Multiple connected phones share access to server jobs. Use separate instances and tokens for separate owners who need isolated data.
+
+| Workload | Server behavior |
+| --- | --- |
+| Reconstruction | Runs one inference at a time. The pending-job limit defaults to 8 (`XR3D_MAX_PENDING_JOBS`). |
+| Server-side FDM slicing | Runs one PrusaSlicer process at a time. Other slicing requests wait for it. |
+| FEM | Runs one solve at a time. Additional solves receive HTTP `429`. |
+| Resin and SLM previews | Share one slot. Additional preview requests receive HTTP `429`. |
+
+Keep `XR3D_DATA_DIR` persistent to retain SQLite job records and files. Waiting uploads expire after 900 seconds by default (`XR3D_UPLOAD_TTL_SECONDS`, minimum 60). Expiry releases the slot and removes partial input files. Restart recovery makes interrupted work eligible for an explicit retry or supported Meshy task resumption. Stop the API before using `python -m backend.maintenance` for offline backups or retention. [Release operations](../docs/release-readiness.md)
+
+For Docker, build `docker build -f backend/Dockerfile -t xr3d .` from the repository root, then run with a private environment file and a persistent `/data` volume. The image includes the API, print engine, FEM and layer-preview dependencies. Provide a PrusaSlicer executable and profile separately for FDM slicing, or an external GPU runtime and weights for local inference. [Docker setup](../README.md#docker)
+
+## Verification
+
+```bat
+.venv\Scripts\python.exe -m pip install pytest
+.venv\Scripts\python.exe -m pytest backend/tests -q -p no:cacheprovider
+```
+
+On Linux, run:
+
+```sh
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest backend/tests -q -p no:cacheprovider
+```
+
+Tests cover the Android JSON contract, auth, invalid images, durable jobs, cancellation, conversion, real subprocess transport, and provider failure. Fixture geometry verifies transport. Live hosted inference and local CUDA inference require their respective configured environments. The live thermal workflow returned a cooling forecast during a 20-layer PLA test on an Adventurer 5M using the server bridge. The result verified the telemetry and solver workflow. Calibration against measurements is a separate check.
