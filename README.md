@@ -1,6 +1,12 @@
+<a href="https://play.google.com/store/apps/details?id=com.feaxr.xr3d">
+  <img src="https://github.com/xrfe/xr3d/blob/main/app_icon.png" alt="XR3D" width="128">
+</a>
+
+### Download the app in Googlge Play Store
+
 # XR3D Studio server
 
-XR3D Server is the optional backend for the mobile-first Android app. It provides local or hosted image-to-3D inference, server-side FDM slicing, printer discovery and connection fallbacks, STL checks, FEM, and resin and metal layer previews. The phone can connect directly to supported printers, slice for the FLASHFORGE Adventurer 5M series on-device, and practice with offline demos. [Android workflows](../README.md#use-the-phone-workflows)
+XR3D Server is the optional backend for the mobile-first Android app. It provides local or hosted image-to-3D inference, server-side FDM slicing, printer discovery and connection fallbacks, STL checks, FEM, and resin and metal layer previews. The phone can connect directly to supported printers, slice for the FLASHFORGE Adventurer 5M series on-device, and practice with offline demos. [Android App](https://play.google.com/store/apps/details?id=com.feaxr.xr3d)
 
 ## Install and start
 
